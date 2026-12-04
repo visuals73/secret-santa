@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a2e">
+<title>Secret Santa 🎅 — Draw Names & Wishlists</title>
+<style>
+  :root {
+    --red: #C0392B;
+    --green: #1a6b3a;
+    --gold: #F4B942;
+    --dark: #1a1a2e;
+    --white: #ffffff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: var(--dark);
+    color: var(--white);
+    min-height: 100vh;
+  }
+
+  #snowfall { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: hidden; }
+  .flake { position: absolute; top: -20px; color: rgba(255,255,255,0.6); font-size: 1rem; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+
+  .app { position: relative; z-index: 1; max-width: 680px; margin: 0 auto; padding: 20px 16px 60px; }
+
+  .header { text-align: center; padding: 24px 0 20px; }
+  .header .emoji { font-size: 3rem; display: block; margin-bottom: 6px; }
+  .header h1 { font-size: 2rem; font-weight: 800; color: var(--gold); letter-spacing: -0.5px; }
+  .header p { color: rgba(255,255,255,0.6); font-size: 0.9rem; margin-top: 4px; }
+
+  .live-dot { display: inline-flex; align-items: center; gap: 5px; font-size: 0.75rem; color: #6fdb9d; margin-top: 8px; }
+  .live-dot .dot { width: 8px; height: 8px; border-radius: 50%; background: #6fdb9d; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .card {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 20px;
+    padding: 24px;
+    margin-bottom: 16px;
+    backdrop-filter: blur(8px);
+  }
+  .card h2 { font-size: 1.1rem; font-weight: 700; margin-bottom: 16px; color: var(--gold); display: flex; align-items: center; gap: 8px; }
+
+  input, textarea, select {
+    width: 100%;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 12px;
+    padding: 11px 14px;
+    color: var(--white);
+    font-size: 16px;
+    margin-bottom: 10px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input::placeholder, textarea::placeholder { color: rgba(255,255,255,0.4); }
+  input:focus, textarea:focus { border-color: var(--gold); }
+  label { font-size: 0.82rem; color: rgba(255,255,255,0.55); display: block; margin-bottom: 4px; margin-top: 2px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 12px 22px; border-radius: 50px; font-weight: 700; font-size: 0.95rem;
+    cursor: pointer; border: none; transition: transform 0.15s, opacity 0.15s;
+    text-align: center; min-height: 44px;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--red); color: white; }
+  .btn-green { background: var(--green); color: white; }
+  .btn-gold { background: var(--gold); color: var(--dark); }
+  .btn-block { width: 100%; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 20px; background: rgba(255,255,255,0.05); border-radius: 14px; padding: 4px; }
+  .tab { flex: 1; text-align: center; padding: 10px 2px; border-radius: 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer; color: rgba(255,255,255,0.5); transition: all 0.2s; }
+  .tab.active { background: var(--red); color: white; }
+
+  .person-row {
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(255,255,255,0.05); border-radius: 12px;
+    padding: 10px 14px; margin-bottom: 8px;
+  }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--red); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1rem; flex-shrink: 0; }
+  .person-info { flex: 1; min-width: 0; }
+  .person-name { font-weight: 600; font-size: 0.95rem; }
+  .person-sub { font-size: 0.78rem; color: rgba(255,255,255,0.45); margin-top: 2px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+  .badge-green { background: rgba(26,107,58,0.4); color: #6fdb9d; border: 1px solid rgba(26,107,58,0.6); }
+  .badge-grey { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.4); }
+
+  .wish-item {
+    display: flex; align-items: flex-start; gap: 12px;
+    background: rgba(255,255,255,0.05); border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 8px;
+  }
+  .wish-thumb {
+    width: 56px; height: 56px; border-radius: 10px; flex-shrink: 0;
+    background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center;
+    font-size: 1.6rem; overflow: hidden;
+  }
+  .wish-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .wish-item .wi-info { flex: 1; min-width: 0; }
+  .wish-item .wi-name { font-weight: 600; font-size: 0.9rem; margin-bottom: 2px; }
+  .wish-item .wi-link { font-size: 0.78rem; color: var(--gold); text-decoration: none; word-break: break-all; display: inline-block; }
+  .wish-item .wi-price { font-size: 0.78rem; color: rgba(255,255,255,0.45); margin-top: 2px; }
+  .wish-item .wi-remove { background: none; border: none; color: rgba(255,255,255,0.3); cursor: pointer; font-size: 1rem; padding: 0 4px; flex-shrink: 0; }
+
+  .howto {
+    background: rgba(244,185,66,0.08);
+    border: 1px dashed rgba(244,185,66,0.45);
+    border-radius: 14px; padding: 16px 18px; margin-bottom: 16px;
+  }
+  .howto h3 { font-size: 0.95rem; color: var(--gold); margin-bottom: 10px; }
+  .howto ol { margin-left: 18px; }
+  .howto li { font-size: 0.84rem; color: rgba(255,255,255,0.65); margin-bottom: 8px; line-height: 1.45; }
+  .howto li strong { color: rgba(255,255,255,0.9); }
+  .howto .tip { font-size: 0.78rem; color: rgba(255,255,255,0.4); margin-top: 10px; font-style: italic; }
+
+  .img-upload-box {
+    border: 2px dashed rgba(255,255,255,0.25);
+    border-radius: 14px; padding: 14px; text-align: center; margin-bottom: 10px;
+    cursor: pointer; transition: border-color 0.2s; position: relative;
+  }
+  .img-upload-box:active, .img-upload-box.has-img { border-color: var(--gold); }
+  .img-upload-box .iu-icon { font-size: 1.8rem; }
+  .img-upload-box .iu-text { font-size: 0.82rem; color: rgba(255,255,255,0.5); margin-top: 6px; }
+  .img-upload-box .iu-hint { font-size: 0.72rem; color: rgba(255,255,255,0.3); margin-top: 4px; }
+  .img-upload-box input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+  .img-preview { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; margin: 0 auto; display: block; border: 2px solid var(--gold); }
+  .img-clear { font-size: 0.75rem; color: var(--red); text-decoration: underline; background: none; border: none; cursor: pointer; margin-top: 6px; }
+
+  .match-box {
+    text-align: center; padding: 28px; background: linear-gradient(135deg, rgba(192,57,43,0.3), rgba(244,185,66,0.2));
+    border-radius: 20px; border: 1px solid rgba(244,185,66,0.3);
+  }
+  .match-box .match-name { font-size: 2.2rem; font-weight: 800; color: var(--gold); margin: 10px 0 6px; }
+  .match-box p { color: rgba(255,255,255,0.6); font-size: 0.88rem; }
+
+  .share-box { background: rgba(244,185,66,0.1); border: 1px solid rgba(244,185,66,0.3); border-radius: 14px; padding: 16px; }
+  .share-url { font-family: monospace; font-size: 0.75rem; color: var(--gold); word-break: break-all; line-height: 1.5; }
+
+  #toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(60px);
+    background: #333; color: white; padding: 10px 20px; border-radius: 50px;
+    font-size: 0.88rem; font-weight: 600; z-index: 999;
+    transition: transform 0.3s ease; pointer-events: none;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  .empty { text-align: center; padding: 24px; color: rgba(255,255,255,0.3); font-size: 0.88rem; }
+  .empty .e-icon { font-size: 2rem; display: block; margin-bottom: 8px; }
+  .divider { height: 1px; background: rgba(255,255,255,0.08); margin: 16px 0; }
+
+  .drawn-banner {
+    background: linear-gradient(135deg, var(--green), #0d4a28);
+    border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 16px;
+  }
+  .drawn-banner h3 { color: var(--gold); font-size: 1rem; margin-bottom: 4px; }
+  .drawn-banner p { font-size: 0.85rem; color: rgba(255,255,255,0.7); }
+
+  .loading { text-align: center; padding: 60px 20px; color: rgba(255,255,255,0.4); }
+
+  @media (max-width: 480px) {
+    .header h1 { font-size: 1.6rem; }
+    .card { padding: 18px; }
+  }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 400px) { .row2 { grid-template-columns: 1fr; } }
+
+  .av0{background:#C0392B} .av1{background:#8e44ad} .av2{background:#2980b9}
+  .av3{background:#27ae60} .av4{background:#e67e22} .av5{background:#16a085}
+  .av6{background:#d35400} .av7{background:#c0392b} .av8{background:#2c3e50}
+  .av9{background:#1abc9c}
+</style>
+
+<div id="snowfall"></div>
+<div id="toast"></div>
+
+<div class="app" id="app"><div class="loading">🎄 Loading…</div></div>
+
+<script>
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let state = {
+  view: 'home',        // home | room
+  room: null,          // shared room object
+  bucket: null,        // kvdb bucket id (the room's identity)
+  myName: '',
+  activeTab: 'people',
+  draftImage: null,
+  lastSync: null,       // JSON string of last fetched/saved room
+  syncing: false,
+};
+
+const KV = 'https://kvdb.io';
+const ROOM_KEY = 'room';
+
+// ═══════════════════════════════════════════
+// SNOWFALL
+// ═══════════════════════════════════════════
+(function makeSnow() {
+  const container = document.getElementById('snowfall');
+  const flakes = ['❄','❅','❆','✦','·','*'];
+  for (let i = 0; i < 30; i++) {
+    const el = document.createElement('div');
+    el.className = 'flake';
+    el.textContent = flakes[Math.floor(Math.random()*flakes.length)];
+    el.style.left = Math.random()*100 + 'vw';
+    el.style.animationDuration = (6 + Math.random()*10) + 's';
+    el.style.animationDelay = (-Math.random()*15) + 's';
+    el.style.fontSize = (0.6 + Math.random()*1.2) + 'rem';
+    el.style.opacity = 0.3 + Math.random()*0.5;
+    container.appendChild(el);
+  }
+})();
+
+// ═══════════════════════════════════════════
+// CLOUD SYNC (kvdb.io — no accounts needed)
+// ═══════════════════════════════════════════
+async function createBucket() {
+  const res = await fetch(KV + '/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'email=secretsanta-' + Date.now() + '@example.com'
+  });
+  if (!res.ok) throw new Error('bucket create failed');
+  return (await res.text()).trim();
+}
+
+async function cloudSave() {
+  if (!state.bucket || !state.room) return;
+  state.lastSync = JSON.stringify(state.room);
+  await fetch(KV + '/' + state.bucket + '/' + ROOM_KEY, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: state.lastSync
+  });
+}
+
+async function cloudLoad() {
+  if (!state.bucket) return null;
+  const res = await fetch(KV + '/' + state.bucket + '/' + ROOM_KEY, {
+    headers: { 'Accept': 'application/json' },
+    cache: 'no-store'
+  });
+  if (!res.ok) throw new Error('room not found');
+  const room = await res.json();
+  state.lastSync = JSON.stringify(room);
+  return room;
+}
+
+// Periodic refresh — pulls other people's changes
+async function poll() {
+  if (!state.bucket || state.syncing || state.view !== 'room') return;
+  // Don't clobber while the user is typing or picking a file
+  const el = document.activeElement;
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.type === 'file')) return;
+  try {
+    const res = await fetch(KV + '/' + state.bucket + '/' + ROOM_KEY, { cache: 'no-store' });
+    if (!res.ok) return;
+    const room = await res.json();
+    const fresh = JSON.stringify(room);
+    if (fresh !== state.lastSync) {
+      state.room = room;
+      state.lastSync = fresh;
+      render();
+    }
+  } catch(e) { /* transient — try again next tick */ }
+}
+
+function roomIdFromUrl() {
+  const p = new URLSearchParams(location.search);
+  return p.get('b');
+}
+
+function roomUrl() {
+  const base = location.origin + location.pathname;
+  return base + '?b=' + state.bucket;
+}
+
+// ═══════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+// ═══════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════
+function avatarColor(name) {
+  let h = 0;
+  for (let i=0;i<name.length;i++) h = name.charCodeAt(i) + ((h<<5)-h);
+  return 'av' + Math.abs(h % 10);
+}
+function initials(name) {
+  return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0,2);
+}
+
+function copyUrl() {
+  const url = roomUrl();
+  const done = () => toast('🔗 Link copied!');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(done).catch(fallback);
+  } else fallback();
+  function fallback() {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    ta.style.position = 'fixed'; ta.style.opacity = 0;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch(e) { toast('Copy failed — long-press the link to copy'); }
+    document.body.removeChild(ta);
+  }
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i=a.length-1;i>0;i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+function drawNames(names) {
+  if (names.length < 2) return null;
+  let attempts = 0;
+  while (attempts < 200) {
+    const shuffled = shuffle(names);
+    let valid = true;
+    for (let i=0;i<names.length;i++) {
+      if (names[i] === shuffled[i]) { valid = false; break; }
+    }
+    if (valid) {
+      const map = {};
+      names.forEach((n,i) => map[n] = shuffled[i]);
+      return map;
+    }
+    attempts++;
+  }
+  return null;
+}
+
+function handleImageUpload(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!/^image\//.test(file.type)) { toast('❗ Please choose an image'); return; }
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.onload = function() {
+      const maxSide = 200;
+      let w = img.width, h = img.height;
+      if (w > maxSide || h > maxSide) {
+        if (w > h) { h = Math.round(h * maxSide / w); w = maxSide; }
+        else { w = Math.round(w * maxSide / h); h = maxSide; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      state.draftImage = canvas.toDataURL('image/jpeg', 0.6);
+      render();
+      toast('🖼️ Photo added');
+    };
+    img.onerror = function() { toast('❗ Could not read that image'); };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearDraftImage() { state.draftImage = null; render(); }
+
+function saveMyName() {
+  try { localStorage.setItem('ss_name', state.myName); } catch(e) {}
+}
+
+// ═══════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════
+const app = document.getElementById('app');
+
+function render() {
+  if (state.view === 'home') renderHome();
+  else if (state.view === 'room') renderRoom();
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── HOME ──────────────────────────────────
+function renderHome() {
+  app.innerHTML = `
+    <div class="header">
+      <span class="emoji">🎅</span>
+      <h1>Secret Santa</h1>
+      <p>One link for the whole team · Live updates · No accounts</p>
+    </div>
+
+    <div class="card">
+      <h2>🎄 Create a New Group</h2>
+      <label>Group name</label>
+      <input id="gName" placeholder="e.g. Office Secret Santa 2026" />
+      <div class="row2">
+        <div>
+          <label>Budget (optional)</label>
+          <input id="gBudget" placeholder="e.g. ₹1000" />
+        </div>
+        <div>
+          <label>Deadline (optional)</label>
+          <input id="gDeadline" type="date" />
+        </div>
+      </div>
+      <label>Your name (you're the organiser)</label>
+      <input id="gOrg" placeholder="Your name" />
+      <button class="btn btn-primary btn-block" onclick="createRoom()" style="margin-top:6px" id="createBtn">
+        🎁 Create Group &amp; Get Link
+      </button>
+    </div>
+
+    <div class="card" style="text-align:center; padding: 20px;">
+      <div style="color:rgba(255,255,255,0.4); font-size:0.85rem; margin-bottom: 12px;">
+        Have a group link from a teammate?<br/>Open it on your phone and you're in!
+      </div>
+      <div style="font-size:1.5rem">🔗</div>
+    </div>
+  `;
+}
+
+async function createRoom() {
+  const name = document.getElementById('gName').value.trim();
+  const budget = document.getElementById('gBudget').value.trim();
+  const deadline = document.getElementById('gDeadline').value;
+  const org = document.getElementById('gOrg').value.trim();
+  if (!name) { toast('❗ Enter a group name'); return; }
+  if (!org) { toast('❗ Enter your name'); return; }
+
+  const btn = document.getElementById('createBtn');
+  btn.disabled = true; btn.textContent = '⏳ Creating…';
+
+  try {
+    state.bucket = await createBucket();
+    state.room = {
+      name, budget, deadline,
+      organiser: org,
+      people: [{ name: org, wishes: [] }],
+      drawn: false,
+      drawMap: {}
+    };
+    state.myName = org;
+    state.view = 'room';
+    state.activeTab = 'people';
+    await cloudSave();
+    saveMyName();
+    try { history.replaceState(null, '', '?b=' + state.bucket); } catch(e) {}
+    render();
+    toast('🎄 Group created! Share the link below.');
+  } catch(e) {
+    btn.disabled = false; btn.textContent = '🎁 Create Group & Get Link';
+    toast('❗ Could not create group — check your connection');
+  }
+}
+
+// ── ROOM ──────────────────────────────────
+function renderRoom() {
+  const room = state.room;
+  const tab = state.activeTab || 'people';
+
+  let tabContent = '';
+  if (tab === 'people') tabContent = renderPeopleTab();
+  else if (tab === 'wishes') tabContent = renderWishesTab();
+  else if (tab === 'draw') tabContent = renderDrawTab();
+
+  app.innerHTML = `
+    <div class="header">
+      <span class="emoji">🎅</span>
+      <h1>${esc(room.name)}</h1>
+      <p>${room.people.length} participant${room.people.length !== 1 ? 's' : ''} ${room.budget ? '· Budget: ' + esc(room.budget) : ''} ${room.deadline ? '· By ' + room.deadline : ''}</p>
+      <div class="live-dot"><span class="dot"></span>Live — updates automatically</div>
+    </div>
+
+    ${room.drawn ? `<div class="drawn-banner">
+      <h3>🎲 Names have been drawn!</h3>
+      <p>Go to "My Match" tab to see who you're buying for.</p>
+    </div>` : ''}
+
+    <div class="tabs">
+      <div class="tab ${tab==='people'?'active':''}" onclick="switchTab('people')">👥 People</div>
+      <div class="tab ${tab==='wishes'?'active':''}" onclick="switchTab('wishes')">🎁 Wishlists</div>
+      <div class="tab ${tab==='draw'?'active':''}" onclick="switchTab('draw')">🎲 My Match</div>
+    </div>
+
+    ${tabContent}
+
+    <div class="card" style="margin-top:8px;">
+      <h2>🔗 Share This Group</h2>
+      <p style="font-size:0.82rem;color:rgba(255,255,255,0.5);margin-bottom:12px;">Send this link to the team — anyone who opens it joins the same live group.</p>
+      <div class="share-box">
+        <div class="share-url">${esc(roomUrl())}</div>
+      </div>
+      <button class="btn btn-gold btn-block copy-btn" onclick="copyUrl()">📋 Copy Link</button>
+    </div>
+  `;
+}
+
+function switchTab(tab) {
+  state.activeTab = tab;
+  render();
+}
+
+// ── PEOPLE TAB ────────────────────────────
+function renderPeopleTab() {
+  const room = state.room;
+  const me = state.myName;
+
+  const list = room.people.map((p) => `
+    <div class="person-row">
+      <div class="avatar ${avatarColor(p.name)}">${initials(p.name)}</div>
+      <div class="person-info">
+        <div class="person-name">${esc(p.name)} ${p.name === room.organiser ? '👑' : ''} ${p.name === me ? '<span style="color:rgba(255,255,255,0.4);font-size:0.8rem">(you)</span>' : ''}</div>
+        <div class="person-sub">${p.wishes.length} wish${p.wishes.length !== 1 ? 'es' : ''} added</div>
+      </div>
+      <span class="badge ${p.wishes.length > 0 ? 'badge-green' : 'badge-grey'}">${p.wishes.length > 0 ? '✓ List ready' : 'No list yet'}</span>
+    </div>
+  `).join('');
+
+  return `
+    <div class="card">
+      <h2>👥 Participants (${room.people.length})</h2>
+      ${list || '<div class="empty"><span class="e-icon">👻</span>No one yet!</div>'}
+    </div>
+
+    ${!me ? `
+    <div class="card">
+      <h2>✋ Join This Group</h2>
+      <label>Your name</label>
+      <input id="joinName" placeholder="Enter your name" />
+      <button class="btn btn-green btn-block" onclick="joinRoom()" style="margin-top:4px">Join 🎄</button>
+    </div>` : `
+    <div class="card" style="text-align:center;padding:16px;">
+      <span style="font-size:1.5rem">✅</span>
+      <p style="margin-top:6px;color:rgba(255,255,255,0.6);font-size:0.88rem;">You've joined as <strong>${esc(me)}</strong>.<br/>Head to 🎁 Wishlists to add your gift ideas.</p>
+    </div>`}
+
+    ${me === room.organiser && !room.drawn && room.people.length >= 2 ? `
+    <div class="card" style="border-color:rgba(244,185,66,0.4);">
+      <h2>🎲 Ready to Draw?</h2>
+      <p style="font-size:0.85rem;color:rgba(255,255,255,0.55);margin-bottom:14px;">Once everyone has joined, draw names. Each person will only see their own match.</p>
+      <button class="btn btn-gold btn-block" onclick="confirmDraw()">🎯 Draw Names Now</button>
+    </div>` : ''}
+
+    ${me === room.organiser && room.people.length < 2 ? `
+    <div class="card" style="text-align:center;padding:14px;">
+      <p style="color:rgba(255,255,255,0.4);font-size:0.85rem;">Need at least 2 people to draw names. Share the link!</p>
+    </div>` : ''}
+  `;
+}
+
+async function joinRoom() {
+  const name = document.getElementById('joinName').value.trim();
+  if (!name) { toast('❗ Enter your name'); return; }
+  const exists = state.room.people.find(p => p.name.toLowerCase() === name.toLowerCase());
+  if (exists) {
+    state.myName = exists.name;
+    saveMyName();
+    toast(`👋 Welcome back, ${exists.name}!`);
+    render();
+    return;
+  }
+  state.room.people.push({ name, wishes: [] });
+  state.myName = name;
+  saveMyName();
+  state.syncing = true;
+  await cloudSave();
+  state.syncing = false;
+  toast(`🎄 Joined as ${name}!`);
+  render();
+}
+
+async function confirmDraw() {
+  if (!confirm(`Draw names for all ${state.room.people.length} people? This cannot be undone.`)) return;
+  const names = state.room.people.map(p => p.name);
+  const map = drawNames(names);
+  if (!map) { toast('❗ Could not draw — try again'); return; }
+  state.room.drawn = true;
+  state.room.drawMap = map;
+  state.syncing = true;
+  await cloudSave();
+  state.syncing = false;
+  toast('🎉 Names drawn! Everyone can now check their match.');
+  state.activeTab = 'draw';
+  render();
+}
+
+// ── WISHLIST TAB ─────────────────────────
+function howtoHtml() {
+  return `
+  <div class="howto">
+    <h3>📖 How to add to your wishlist</h3>
+    <ol>
+      <li>Open the <strong>Amazon app</strong> (or any shopping app) and find the product you like.</li>
+      <li>Tap <strong>Share → Copy Link</strong> on the product.</li>
+      <li>Come back here and <strong>paste the link</strong> in the Product link field.</li>
+      <li>Give it a <strong>title</strong> — a short name that makes it easy for your Santa to find it from any place, even without the link.</li>
+      <li><strong>Upload a photo</strong> of the product (optional) — save or screenshot the product image on your phone, then tap the upload box and choose it.</li>
+      <li>Add a <strong>price hint</strong> if you like (optional) — then tap <strong>Add</strong>.</li>
+    </ol>
+    <div class="tip">💡 Only the title is required. Link, photo and price are all optional extras.</div>
+  </div>`;
+}
+
+function wishItemHtml(w, removeIndex) {
+  const thumb = w.image
+    ? `<div class="wish-thumb"><img src="${esc(w.image)}" alt=""></div>`
+    : `<div class="wish-thumb">🎁</div>`;
+  return `
+    <div class="wish-item">
+      ${thumb}
+      <div class="wi-info">
+        <div class="wi-name">${esc(w.name)}</div>
+        ${w.link ? `<a class="wi-link" href="${esc(w.link)}" target="_blank">🔗 Open product</a>` : ''}
+        ${w.price ? `<div class="wi-price">~${esc(w.price)}</div>` : ''}
+      </div>
+      ${removeIndex !== null ? `<button class="wi-remove" onclick="removeWish(${removeIndex})">✕</button>` : ''}
+    </div>`;
+}
+
+function imageUploadHtml() {
+  if (state.draftImage) {
+    return `
+    <div class="img-upload-box has-img">
+      <img class="img-preview" src="${esc(state.draftImage)}" alt="preview">
+      <button class="img-clear" onclick="clearDraftImage()">Remove photo</button>
+    </div>`;
+  }
+  return `
+  <div class="img-upload-box">
+    <input type="file" accept="image/*" onchange="handleImageUpload(this)">
+    <div class="iu-icon">📷</div>
+    <div class="iu-text">Tap to upload a product photo</div>
+    <div class="iu-hint">Optional — any photo from your phone</div>
+  </div>`;
+}
+
+function renderWishesTab() {
+  const room = state.room;
+  const me = state.myName;
+
+  const myPerson = me ? room.people.find(p => p.name === me) : null;
+
+  const mySection = myPerson ? `
+    <div class="card">
+      <h2>🎁 My Wishlist</h2>
+      ${howtoHtml()}
+      ${myPerson.wishes.map((w,i) => wishItemHtml(w, i)).join('')}
+      ${myPerson.wishes.length === 0 ? '<div class="empty" style="padding:12px"><span class="e-icon">🤷</span>No wishes yet — follow the guide above!</div>' : ''}
+      <div class="divider"></div>
+      <label>Product title *</label>
+      <input id="wName" placeholder="e.g. Kindle Paperwhite — easy to find anywhere" />
+      <label>Product link (paste from the Amazon app)</label>
+      <input id="wLink" placeholder="https://www.amazon.in/dp/..." />
+      <label>Product photo (optional)</label>
+      ${imageUploadHtml()}
+      <label>Price hint (optional)</label>
+      <input id="wPrice" placeholder="e.g. ₹1,500" />
+      <button class="btn btn-green btn-block" onclick="addWish()" style="margin-top:4px">➕ Add to My List</button>
+    </div>
+  ` : `<div class="card"><p style="text-align:center;color:rgba(255,255,255,0.4);font-size:0.88rem;">Join the group first (People tab) to add your wishlist.</p></div>`;
+
+  const others = room.people.filter(p => p.name !== me);
+  const othersSection = others.length > 0 ? `
+    <div class="card">
+      <h2>👀 Everyone's Wishlists</h2>
+      ${others.map(p => `
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+            <div class="avatar ${avatarColor(p.name)}" style="width:28px;height:28px;font-size:0.75rem">${initials(p.name)}</div>
+            <strong style="font-size:0.9rem">${esc(p.name)}</strong>
+            <span style="font-size:0.75rem;color:rgba(255,255,255,0.35)">${p.wishes.length} wish${p.wishes.length!==1?'es':''}</span>
+          </div>
+          ${p.wishes.length === 0
+            ? `<div style="font-size:0.82rem;color:rgba(255,255,255,0.3);padding-left:36px">No wishes added yet</div>`
+            : p.wishes.map(w => wishItemHtml(w, null)).join('')
+          }
+        </div>
+      `).join('<div class="divider"></div>')}
+    </div>
+  ` : '';
+
+  return mySection + othersSection;
+}
+
+async function addWish() {
+  const name = document.getElementById('wName').value.trim();
+  if (!name) { toast('❗ Enter a product title'); return; }
+  let link = document.getElementById('wLink').value.trim();
+  const price = document.getElementById('wPrice').value.trim();
+  const image = state.draftImage;
+
+  if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+
+  const p = state.room.people.find(p => p.name === state.myName);
+  if (!p) return;
+  p.wishes.push({ name, link, image, price });
+  state.draftImage = null;
+  state.syncing = true;
+  await cloudSave();
+  state.syncing = false;
+  toast('🎁 Added to your wishlist!');
+  render();
+}
+
+async function removeWish(index) {
+  const p = state.room.people.find(p => p.name === state.myName);
+  if (!p) return;
+  p.wishes.splice(index, 1);
+  state.syncing = true;
+  await cloudSave();
+  state.syncing = false;
+  render();
+}
+
+// ── DRAW TAB ──────────────────────────────
+function renderDrawTab() {
+  const room = state.room;
+  const me = state.myName;
+
+  if (!room.drawn) {
+    return `
+      <div class="card" style="text-align:center;padding:28px;">
+        <span style="font-size:3rem">🎩</span>
+        <p style="margin-top:12px;color:rgba(255,255,255,0.5);">Names haven't been drawn yet.<br/>The organiser (${esc(room.organiser)}) will draw when everyone's ready.</p>
+      </div>
+    `;
+  }
+
+  if (!me) {
+    return `
+      <div class="card">
+        <h2>🔍 Reveal Your Match</h2>
+        <p style="font-size:0.85rem;color:rgba(255,255,255,0.5);margin-bottom:12px;">Enter your name to see who you're buying for — only you will see this.</p>
+        <input id="revealName" placeholder="Your name" />
+        <button class="btn btn-primary btn-block" onclick="revealMatch()">🎲 Reveal My Match</button>
+      </div>
+    `;
+  }
+
+  const match = room.drawMap[me];
+  const matchPerson = match ? room.people.find(p => p.name === match) : null;
+
+  return `
+    <div class="card">
+      <h2>🎲 Your Secret Santa Match</h2>
+      <div class="match-box">
+        <div style="font-size:0.85rem;color:rgba(255,255,255,0.5)">🤫 You are buying a gift for...</div>
+        <div class="match-name">🎁 ${esc(match)}</div>
+        <div style="font-size:0.82rem;color:rgba(255,255,255,0.4)">Keep it secret!</div>
+      </div>
+    </div>
+
+    ${matchPerson && matchPerson.wishes.length > 0 ? `
+    <div class="card">
+      <h2>💝 ${esc(match)}'s Wishlist</h2>
+      ${matchPerson.wishes.map(w => wishItemHtml(w, null)).join('')}
+    </div>` : `
+    <div class="card" style="text-align:center;padding:16px;">
+      <span style="font-size:1.5rem">🤷</span>
+      <p style="margin-top:8px;color:rgba(255,255,255,0.4);font-size:0.85rem;">${esc(match)} hasn't added a wishlist yet.<br/>You'll have to get creative! 😄</p>
+    </div>`}
+
+    <div class="card" style="text-align:center;padding:16px;">
+      <p style="font-size:0.8rem;color:rgba(255,255,255,0.3);">Bookmark this page — reopening it shows your match again (your name is remembered on this phone).</p>
+    </div>
+  `;
+}
+
+function revealMatch() {
+  const name = document.getElementById('revealName').value.trim();
+  if (!name) { toast('❗ Enter your name'); return; }
+  const p = state.room.people.find(p => p.name.toLowerCase() === name.toLowerCase());
+  if (!p) { toast('❗ Name not found in this group'); return; }
+  state.myName = p.name;
+  saveMyName();
+  render();
+}
+
+// ═══════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════
+(async function boot() {
+  const b = roomIdFromUrl();
+  if (b) {
+    state.bucket = b;
+    try {
+      state.room = await cloudLoad();
+      state.view = 'room';
+      try { const saved = localStorage.getItem('ss_name'); if (saved && state.room.people.find(p => p.name === saved)) state.myName = saved; } catch(e) {}
+    } catch(e) {
+      state.bucket = null;
+      toast('❗ Group not found — link may be wrong');
+    }
+  }
+  render();
+  setInterval(poll, 5000);
+})();
+</script></body></html>
